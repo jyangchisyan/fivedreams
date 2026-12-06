@@ -1,11 +1,12 @@
 import fs from 'node:fs'
 import path from 'node:path'
+import { seoEntries } from '../src/data/seo.js'
 
 const root = process.cwd()
 const sourceRoot = path.join(root, 'meworksv2a')
 const outputDir = path.join(root, 'public')
 const outputFile = path.join(outputDir, 'content-index.json')
-const siteUrl = (process.env.SITE_URL || 'https://www.meworks.net').replace(/\/$/, '')
+const siteUrl = (process.env.SITE_URL || 'https://jyangchisyan.github.io/fivedreams').replace(/\/$/, '')
 
 const decodeEntities = (value) => value
   .replace(/&nbsp;/gi, ' ')
@@ -61,8 +62,8 @@ const articles = findFiles(sourceRoot)
 fs.mkdirSync(outputDir, { recursive: true })
 fs.writeFileSync(outputFile, JSON.stringify({ generatedAt: new Date().toISOString(), articles }))
 fs.writeFileSync(path.join(outputDir, 'recent-content.json'), JSON.stringify({ articles: articles.slice(0, 6).map(({ content, ...article }) => article) }))
-const sitemapRoutes = ['', '/categories', '/featured', '/archive']
-const sitemapUrls = [...sitemapRoutes.map((route) => `${siteUrl}${route}`), ...articles.map((article) => `${siteUrl}${article.href}`)]
+const sitemapUrls = [...seoEntries.map((entry) => `${siteUrl}${entry.path}`), ...articles.map((article) => `${siteUrl}${article.href}`)]
 const sitemap = `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${sitemapUrls.map((url) => `  <url><loc>${url.replace(/&/g, '&amp;')}</loc></url>`).join('\n')}\n</urlset>\n`
 fs.writeFileSync(path.join(outputDir, 'sitemap.xml'), sitemap)
+fs.writeFileSync(path.join(outputDir, 'robots.txt'), `User-agent: *\nAllow: /\nDisallow: /userfile/*.pdf$\nDisallow: /userfile/*.xls$\nDisallow: /userfile/*.xlsx$\nDisallow: /userfile/*.doc$\nDisallow: /userfile/*.docx$\nSitemap: ${siteUrl}/sitemap.xml\n`)
 console.log(`Generated ${articles.length} searchable articles at ${path.relative(root, outputFile)}`)

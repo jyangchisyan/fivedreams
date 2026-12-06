@@ -1,39 +1,15 @@
 <script setup>
-import { computed, onMounted, ref } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 
-const articles = ref([])
 const recentArticles = ref([])
+const searchResults = ref([])
 const isLoading = ref(false)
 const loadError = ref(false)
 const query = ref(new URLSearchParams(window.location.search).get('q') || '')
-let searchIndexPromise
-
-const normalize = (value) => value.toLocaleLowerCase('zh-Hant').replace(/\s+/g, '')
-
-const searchResults = computed(() => {
-  const keyword = normalize(query.value.trim())
-  if (!keyword) return []
-
-  return articles.value
-    .map((article) => {
-      const title = normalize(article.title)
-      const section = normalize(article.section)
-      const description = normalize(article.description)
-      const content = normalize(article.content)
-      let score = 0
-
-      if (title === keyword) score += 100
-      if (title.includes(keyword)) score += 50
-      if (section.includes(keyword)) score += 20
-      if (description.includes(keyword)) score += 12
-      if (content.includes(keyword)) score += 5
-
-      return { ...article, score }
-    })
-    .filter((article) => article.score > 0)
-    .sort((left, right) => right.score - left.score || right.date.localeCompare(left.date))
-    .slice(0, 12)
-})
+let searchWorker
+let searchTimer
+let workerReady = false
+let requestId = 0
 
 const resultSummary = computed(() => {
   if (!query.value.trim()) return ''
@@ -44,19 +20,42 @@ const resultSummary = computed(() => {
 const formatDate = (date) => date ? date.replaceAll('-', '.') : '歷史收藏'
 const articleHref = (href) => new URL(href.replace(/^\//, ''), document.baseURI).href
 
-const loadSearchIndex = async () => {
-  if (articles.value.length || searchIndexPromise) return searchIndexPromise
+const runSearch = () => {
+  if (!workerReady || !query.value.trim()) return
+  requestId += 1
   isLoading.value = true
-  searchIndexPromise = fetch(`${import.meta.env.BASE_URL}content-index.json`)
-    .then((response) => {
-      if (!response.ok) throw new Error('Unable to load content index')
-      return response.json()
-    })
-    .then((data) => { articles.value = data.articles })
-    .catch(() => { loadError.value = true })
-    .finally(() => { isLoading.value = false })
-  return searchIndexPromise
+  searchWorker.postMessage({ type: 'search', query: query.value, requestId })
 }
+
+const loadSearchIndex = () => {
+  if (searchWorker) return
+  isLoading.value = true
+  searchWorker = new Worker(new URL('../search.worker.js', import.meta.url), { type: 'module' })
+  searchWorker.addEventListener('message', ({ data }) => {
+    if (data.type === 'ready') {
+      workerReady = true
+      isLoading.value = false
+      runSearch()
+    } else if (data.type === 'error') {
+      loadError.value = true
+      isLoading.value = false
+    } else if (data.type === 'results' && data.requestId === requestId) {
+      searchResults.value = data.results
+      isLoading.value = false
+    }
+  })
+  searchWorker.postMessage({ type: 'init', url: `${import.meta.env.BASE_URL}content-index.json` })
+}
+
+watch(query, () => {
+  window.clearTimeout(searchTimer)
+  if (!query.value.trim()) {
+    searchResults.value = []
+    return
+  }
+  loadSearchIndex()
+  searchTimer = window.setTimeout(runSearch, 180)
+})
 
 onMounted(async () => {
   try {
@@ -68,6 +67,11 @@ onMounted(async () => {
   } catch {
     loadError.value = true
   }
+})
+
+onBeforeUnmount(() => {
+  window.clearTimeout(searchTimer)
+  searchWorker?.terminate()
 })
 </script>
 
@@ -101,8 +105,8 @@ onMounted(async () => {
 
   <section v-if="!query.trim()" class="section">
     <div class="section-heading">
-      <div><p class="eyebrow">Recently added</p><h2>近期收錄</h2></div>
-      <p class="section-text">從典藏中發現最近更新的文章，直接開始閱讀。</p>
+      <div><p class="eyebrow">From the archive</p><h2>典藏新選</h2></div>
+      <p class="section-text">從歷史典藏中重新發現值得閱讀的文章。</p>
     </div>
     <div class="article-grid">
       <a v-for="article in recentArticles" :key="article.href" :href="articleHref(article.href)" class="article-card">
