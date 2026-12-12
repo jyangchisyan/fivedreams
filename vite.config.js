@@ -57,7 +57,7 @@ function legacyHtmlPassthrough() {
 function githubPagesAssets() {
   const base = process.env.SITE_BASE || '/'
   const siteUrl = (process.env.SITE_URL || 'https://jyangchisyan.github.io/fivedreams').replace(/\/$/, '')
-  const rebase = (text) => base === '/' ? text : text.replace(/(["'=(])\/(meworksv2a\/|userfile\/|U\/|#\/)/g, `$1${base}$2`)
+  const rebase = (text) => base === '/' ? text : text.replace(/(["'=(])\/(meworksv2a\/|userfile\/|U\/|#\/|_downloads\.html)/g, `$1${base}$2`)
   const replaceMeta = (html, selector, content) => html.replace(
     new RegExp(`(<meta (?:property|name)="${selector}" content=")[^"]*(" \/>)`),
     `$1${content}$2`,
@@ -107,7 +107,7 @@ function githubPagesAssets() {
     name: 'github-pages-assets',
     enforce: 'pre',
     transform(code, id) {
-      if (id.includes('/src/') && /\.(vue|js)$/.test(id)) return base === '/' ? code : code.replace(/(["'=(])\/(meworksv2a\/|U\/|#\/)/g, `$1${base}$2`)
+      if (id.includes('/src/') && /\.(vue|js)$/.test(id)) return base === '/' ? code : code.replace(/(["'=(])\/(meworksv2a\/|U\/|#\/|_downloads\.html)/g, `$1${base}$2`)
     },
     closeBundle() {
       const copy = (source, dest) => {
@@ -128,6 +128,7 @@ function githubPagesAssets() {
         fs.mkdirSync(path.join('dist', dir), { recursive: true })
         copy(dir, path.join('dist', dir))
       }
+      fs.writeFileSync(path.join('dist', '_downloads.html'), rebase(fs.readFileSync('_downloads.html', 'utf8')))
       const sourceHtml = fs.readFileSync(path.join('dist', 'index.html'), 'utf8')
       const homeHtml = renderSeo(sourceHtml, seoEntries[0])
       fs.writeFileSync(path.join('dist', 'index.html'), homeHtml)
